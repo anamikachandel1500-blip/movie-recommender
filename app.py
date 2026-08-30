@@ -3,255 +3,164 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-
-# ------------------------------------------------------------
-# PAGE SETTINGS
-# ------------------------------------------------------------
-
+# ---------- PAGE ----------
 st.set_page_config(
-    page_title="Movie Recommender",
+    page_title="CinéMate",
     page_icon="🎬",
-    layout="centered"
+    layout="wide"
 )
 
-
-# ------------------------------------------------------------
-# CUSTOM STYLE
-# ------------------------------------------------------------
-
+# ---------- STYLE ----------
 st.markdown("""
 <style>
-
-.main {
-    padding-top: 2rem;
+.stApp {
+    background: #0b0b0f;
+    color: white;
 }
-
 .title {
     text-align: center;
-    font-size: 42px;
-    font-weight: bold;
+    font-size: 50px;
+    font-weight: 800;
+    margin-top: 30px;
 }
-
 .subtitle {
     text-align: center;
-    font-size: 18px;
-    color: gray;
-    margin-bottom: 30px;
+    color: #aaa;
+    font-size: 17px;
+    margin-bottom: 35px;
 }
-
-.movie-card {
-    padding: 18px;
-    border-radius: 12px;
-    border: 1px solid #ddd;
+.card {
+    background: #15151c;
+    padding: 15px;
+    border-radius: 15px;
+    border: 1px solid #292933;
     margin-bottom: 15px;
 }
-
+.card:hover {
+    border-color: #e50914;
+}
+.match {
+    color: #ff4d5a;
+    font-weight: bold;
+}
 </style>
 """, unsafe_allow_html=True)
 
+# ---------- TITLE ----------
+# ---------- HERO ----------
+st.markdown("""
+<div class="hero">
+    <div class="hero-tag">🎬 AI MOVIE DISCOVERY</div>
+    <h1>Find your next<br><span>obsession.</span></h1>
+    <p>Discover movies you'll love, powered by machine learning.</p>
+</div>
+""", unsafe_allow_html=True)
 
-# ------------------------------------------------------------
-# TITLE
-# ------------------------------------------------------------
+# ---------- DATA ----------
 
-st.markdown(
-    '<div class="title">🎬 Movie Recommender</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">'
-    'Find movies similar to the ones you already love.'
-    '</div>',
-    unsafe_allow_html=True
-)
-
-
-# ------------------------------------------------------------
-# LOAD DATA
-# ------------------------------------------------------------
 
 @st.cache_data
 def load_data():
-
-    url = (
-        "https://raw.githubusercontent.com/"
-        "samgitmaster/CSC310/main/mymoviedb.csv"
-    )
-
-    df = pd.read_csv(
-        url,
-        lineterminator="\n"
-    )
+    url = "https://raw.githubusercontent.com/samgitmaster/CSC310/main/mymoviedb.csv"
+    df = pd.read_csv(url, lineterminator="\n")
 
     df["Genre"] = df["Genre"].fillna("")
     df["Overview"] = df["Overview"].fillna("")
-    df["Popularity"] = pd.to_numeric(
-        df["Popularity"],
-        errors="coerce"
-    )
+    df["Popularity"] = pd.to_numeric(df["Popularity"], errors="coerce")
+    df["Vote_Average"] = pd.to_numeric(df["Vote_Average"], errors="coerce")
 
-    df = df.dropna(
-        subset=["Title", "Popularity"]
-    )
+    df = df.dropna(subset=["Title", "Popularity"])
 
     movies = (
-        df.sort_values(
-            "Popularity",
-            ascending=False
-        )
+        df.sort_values("Popularity", ascending=False)
         .head(1000)
         .reset_index(drop=True)
     )
 
-    movies["content"] = (
-        movies["Genre"] + " " + movies["Overview"]
-    )
-
+    movies["content"] = movies["Genre"] + " " + movies["Overview"]
     return movies
 
+# ---------- MODEL ----------
 
-# ------------------------------------------------------------
-# CREATE MODEL
-# ------------------------------------------------------------
 
 @st.cache_resource
 def create_model(movies):
-
-    vectorizer = TfidfVectorizer(
-        stop_words="english"
-    )
-
-    matrix = vectorizer.fit_transform(
-        movies["content"]
-    )
-
-    similarity = cosine_similarity(matrix)
-
-    return similarity
+    tfidf = TfidfVectorizer(stop_words="english")
+    matrix = tfidf.fit_transform(movies["content"])
+    return cosine_similarity(matrix)
 
 
 movies = load_data()
 similarity = create_model(movies)
 
-
-# ------------------------------------------------------------
-# SEARCH
-# ------------------------------------------------------------
-
+# ---------- SEARCH ----------
 movie = st.text_input(
     "🔎 Search for a movie",
-    placeholder="Example: Avatar"
+    placeholder="Try Avatar, Inception, Interstellar..."
 )
 
-
-# ------------------------------------------------------------
-# RECOMMEND
-# ------------------------------------------------------------
-
-if st.button(
-    "🎯 Recommend Movies",
-    use_container_width=True
-):
+if st.button("🎯 Recommend Movies", use_container_width=True):
 
     if not movie.strip():
-
-        st.warning(
-            "Please enter a movie name."
-        )
+        st.warning("Please enter a movie name.")
 
     else:
-
         matches = movies[
-            movies["Title"]
-            .str.lower()
-            .str.contains(
-                movie.lower(),
-                regex=False
+            movies["Title"].str.lower().str.contains(
+                movie.lower(), regex=False
             )
         ]
 
         if matches.empty:
-
-            st.error(
-                "❌ Movie not found. "
-                "Try another title."
-            )
+            st.error("❌ Movie not found.")
 
         else:
-
             index = matches.index[0]
 
             scores = sorted(
-                enumerate(
-                    similarity[index]
-                ),
+                enumerate(similarity[index]),
                 key=lambda x: x[1],
                 reverse=True
-            )
+            )[1:6]
 
             st.markdown("---")
-
             st.subheader(
-                f"🍿 Because you liked "
-                f"**{movies.iloc[index]['Title']}**"
+                f"🍿 Because you liked {movies.iloc[index]['Title']}"
             )
 
-            st.write(
-                "Here are five movies with similar "
-                "content, genres, and themes:"
-            )
+            cols = st.columns(5)
 
-            # Show top 5 recommendations
-            for number, (i, score) in enumerate(
-                scores[1:6],
-                start=1
-            ):
+            for col, (i, score) in zip(cols, scores):
+                m = movies.iloc[i]
 
-                title = movies.iloc[i]["Title"]
-                genre = movies.iloc[i]["Genre"]
+                with col:
+                    poster = m.get("Poster_Url", "")
+                    rating = m.get("Vote_Average", 0)
 
-                st.markdown(
-                    f"""
-                    <div class="movie-card">
+                    st.markdown(
+                        f"""
+                        <div class="card">
+                            <img src="{poster}"
+                                 style="width:100%;border-radius:10px;">
+                            <h4>{m['Title']}</h4>
+                            <p>🎭 {m['Genre'][:40]}</p>
+                            <p>⭐ {rating:.1f}</p>
+                            <p class="match">
+                                🧠 {score * 100:.0f}% Match
+                            </p>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
 
-                    <h3>🎬 {number}. {title}</h3>
+# ---------- ABOUT ----------
+with st.expander("🧠 How does it work?"):
+    st.write("""
+    CinéMate is a content-based movie recommendation system.
 
-                    <p>
-                    <b>Genre:</b> {genre}
-                    </p>
+    • TF-IDF converts movie descriptions into numerical vectors.
+    • Cosine Similarity measures how similar movies are.
+    • The system recommends the 5 most similar movies.
 
-                    <p>
-                    <b>Similarity:</b>
-                    {score * 100:.1f}%
-                    </p>
-
-                    </div>
-                    """,
-                    unsafe_allow_html=True
-                )
-
-
-# ------------------------------------------------------------
-# ABOUT PROJECT
-# ------------------------------------------------------------
-
-with st.expander("ℹ️ About this project"):
-
-    st.write(
-        """
-        This is a content-based movie recommendation system.
-
-        The system uses movie genres and plot descriptions
-        to calculate how similar movies are to each other.
-
-        **Machine Learning techniques used:**
-
-        • TF-IDF Vectorization
-        • Cosine Similarity
-
-        The system analyzes the 1,000 most popular movies
-        in the dataset and recommends the five most similar
-        movies to the selected movie.
-        """
-    )
+    Dataset: 1,000 popular movies.
+    """)
